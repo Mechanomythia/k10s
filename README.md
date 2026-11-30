@@ -1,3 +1,5 @@
+<p><img src="macos/K10s/icon/k10s-mark.svg" width="96" height="96" alt="k10s logo: three whales swimming in a circle"></p>
+
 # k10s
 
 A native macOS app for Kubernetes: what k9s does, in a SwiftUI window, across several clusters at once.
