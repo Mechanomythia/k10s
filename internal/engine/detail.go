@@ -44,6 +44,7 @@ func (d *Detail) Register(s *Server) {
 	s.Handlers[MethodWorkloadRestart] = mapAPIErrors(d.restart)
 	s.Handlers[MethodObjectReplace] = mapAPIErrors(d.replace)
 	s.Subs[MethodLogsSubscribe] = d.logs
+	s.Subs[MethodLogsParent] = d.logsParent
 }
 
 func invalid(format string, a ...any) error {

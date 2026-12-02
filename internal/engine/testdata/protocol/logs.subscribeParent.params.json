@@ -1,0 +1,1 @@
+{"context":"prod","resource":{"group":"apps","version":"v1","plural":"deployments"},"namespace":"default","name":"web","tailLines":100,"follow":true,"timestamps":true}
