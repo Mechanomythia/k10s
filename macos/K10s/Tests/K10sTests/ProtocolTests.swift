@@ -18,7 +18,10 @@ final class ProtocolTests: XCTestCase {
         "logs.end.error.event.json": codec(End.self),
         "logs.end.event.json": codec(End.self),
         "logs.lines.event.json": codec(Lines.self),
+        "logs.lines.pod.event.json": codec(Lines.self),
+        "logs.pods.event.json": codec(Pods.self),
         "logs.subscribe.params.json": codec(LogsSubscribeParams.self),
+        "logs.subscribeParent.params.json": codec(LogsSubscribeParentParams.self),
         "object.describe.params.json": codec(ObjectParams.self),
         "object.describe.result.json": codec(TextResult.self),
         "object.events.params.json": codec(ObjectEventsParams.self),
@@ -72,5 +75,23 @@ final class ProtocolTests: XCTestCase {
             let b = try XCTUnwrap(JSONSerialization.jsonObject(with: again) as? NSDictionary, name)
             XCTAssertEqual(a, b, name)
         }
+    }
+
+    private func golden(_ name: String) throws -> Data {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        return try Data(contentsOf: root.appendingPathComponent("internal/engine/testdata/protocol/\(name)"))
+    }
+
+    func testParentLogsEvents() throws {
+        XCTAssertNil(try JSONDecoder().decode(Lines.self, from: golden("logs.lines.event.json")).pod)
+        let l = try JSONDecoder().decode(Lines.self, from: golden("logs.lines.pod.event.json"))
+        XCTAssertEqual(l.pod, "web-7d9f-x2k")
+        XCTAssertEqual(l.lines, ["[app] hello", "[sidecar] ready"])
+        let p = try JSONDecoder().decode(Pods.self, from: golden("logs.pods.event.json"))
+        XCTAssertEqual(p.total, 140)
+        XCTAssertEqual(p.pods.map(\.state), ["streaming", "ended"])
+        XCTAssertNil(p.pods[0].error)
+        XCTAssertEqual(p.pods[1].error, "container is waiting to start")
     }
 }

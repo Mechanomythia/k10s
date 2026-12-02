@@ -22,4 +22,15 @@ extension KindEntry {
             return nil
         }
     }
+
+    /// Whether logs.subscribeParent has pods to stream for this kind (ADR 0009).
+    public var hasPodLogs: Bool {
+        switch (group, kind) {
+        case ("apps", "Deployment"), ("apps", "StatefulSet"), ("apps", "DaemonSet"), ("apps", "ReplicaSet"),
+             ("batch", "Job"), ("batch", "CronJob"), ("", "Service"):
+            return true
+        default:
+            return false
+        }
+    }
 }

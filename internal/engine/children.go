@@ -50,28 +50,36 @@ func (d *Detail) children(ctx context.Context, raw json.RawMessage) (any, error)
 	case "batch/cronjobs":
 		res.Resource = ResourceRef{Group: "batch", Version: "v1", Plural: "jobs"}
 		res.OwnerUID = string(obj.GetUID())
-	case "/services":
-		m, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
-		if len(m) == 0 {
-			res.None = true
-		} else {
-			res.LabelSelector = labels.SelectorFromSet(m).String()
-		}
 	default:
-		m, ok, _ := unstructured.NestedMap(obj.Object, "spec", "selector")
-		var ls metav1.LabelSelector
-		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(m, &ls); err != nil {
-			return nil, err
-		}
-		sel, err := metav1.LabelSelectorAsSelector(&ls)
+		sel, err := podSelector(kind, obj)
 		if err != nil {
 			return nil, err
 		}
-		if !ok || sel.Empty() {
+		if sel == "" {
 			res.None = true
 		} else {
-			res.LabelSelector = sel.String()
+			res.LabelSelector = sel
 		}
 	}
 	return res, nil
+}
+
+// podSelector returns the label selector on pods of a parent whose children
+// are pods (a workload, job or service; kind is group/plural), or "" when the
+// parent selects nothing.
+func podSelector(kind string, obj *unstructured.Unstructured) (string, error) {
+	if kind == "/services" {
+		m, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
+		return labels.SelectorFromSet(m).String(), nil
+	}
+	m, ok, _ := unstructured.NestedMap(obj.Object, "spec", "selector")
+	var ls metav1.LabelSelector
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(m, &ls); err != nil {
+		return "", err
+	}
+	sel, err := metav1.LabelSelectorAsSelector(&ls)
+	if err != nil || !ok {
+		return "", err
+	}
+	return sel.String(), nil
 }

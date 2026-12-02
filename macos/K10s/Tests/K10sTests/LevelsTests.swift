@@ -66,6 +66,17 @@ final class LevelsTests: XCTestCase {
         XCTAssertNil(entry("", "Deployment").childKind)
     }
 
+    func testHasPodLogs() {
+        for (g, k) in [("apps", "Deployment"), ("apps", "StatefulSet"), ("apps", "DaemonSet"), ("apps", "ReplicaSet"),
+                       ("batch", "Job"), ("batch", "CronJob"), ("", "Service")] {
+            XCTAssertTrue(entry(g, k).hasPodLogs, "\(g)/\(k)")
+        }
+        XCTAssertFalse(entry("", "Node").hasPodLogs)
+        XCTAssertFalse(entry("", "Pod").hasPodLogs)
+        XCTAssertFalse(entry("example.com", "Deployment").hasPodLogs)
+        XCTAssertFalse(entry("", "Deployment").hasPodLogs)
+    }
+
     func testJoinSelectors() {
         XCTAssertEqual(joinSelectors("app=web", "tier=a"), "app=web,tier=a")
         XCTAssertEqual(joinSelectors("app=web", nil), "app=web")

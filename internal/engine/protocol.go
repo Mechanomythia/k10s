@@ -22,6 +22,7 @@ const (
 	MethodObjectChildren    = "object.children"
 	MethodPodContainers     = "pod.containers"
 	MethodLogsSubscribe     = "logs.subscribe"
+	MethodLogsParent        = "logs.subscribeParent"
 	MethodObjectDelete      = "object.delete"
 	MethodWorkloadScale     = "workload.scale"
 	MethodWorkloadRestart   = "workload.restart"
@@ -37,8 +38,9 @@ const (
 	EventDelete          = "delete"           // table.subscribe: data is Delete
 	EventContextState    = "context.state"    // table.subscribe: data is ContextStateChange
 	EventForbidden       = "forbidden"        // table.subscribe: data is Forbidden
-	EventLines           = "lines"            // logs.subscribe: data is Lines
-	EventEnd             = "end"              // logs.subscribe: data is End
+	EventLines           = "lines"            // logs.subscribe, logs.subscribeParent: data is Lines
+	EventEnd             = "end"              // logs.subscribe, logs.subscribeParent: data is End
+	EventPods            = "pods"             // logs.subscribeParent: data is Pods
 	EventSummary         = "summary"          // overview.subscribe: data is Summary
 )
 
@@ -319,9 +321,48 @@ type LogsSubscribeParams struct {
 	Timestamps    bool   `json:"timestamps,omitempty"`
 }
 
-// Lines is the data of a lines event: a batch of log lines, at most one per 100 ms.
+// LogsParentParams are the params of logs.subscribeParent (result
+// SubscribeResult): the logs of every pod of a parent, named like
+// ObjectParams. Parents: apps deployments, statefulsets, daemonsets and
+// replicasets, batch jobs and cronjobs (the pods of its jobs), core services.
+// TailLines is per pod (0 means all lines). With Follow the engine also
+// streams pods that start running later and ends the streams of deleted pods.
+// At most 20 pods are streamed at once, oldest first.
+type LogsParentParams struct {
+	Context    string      `json:"context"`
+	Resource   ResourceRef `json:"resource"`
+	Namespace  string      `json:"namespace"`
+	Name       string      `json:"name"`
+	Previous   bool        `json:"previous,omitempty"`
+	TailLines  int         `json:"tailLines"`
+	Follow     bool        `json:"follow"`
+	Timestamps bool        `json:"timestamps,omitempty"`
+}
+
+// Lines is the data of a lines event: a batch of log lines, at most one per
+// 100 ms (per pod for logs.subscribeParent). Pod names the pod for
+// logs.subscribeParent and is absent for logs.subscribe. Lines of a pod with
+// several containers are prefixed "[container] ".
 type Lines struct {
+	Pod   string   `json:"pod,omitempty"`
 	Lines []string `json:"lines"`
+}
+
+// Pods is the data of a pods event of logs.subscribeParent, sent whenever the
+// set of streamed pods or a state changes. Pods lists the pods that have or
+// had a stream, in the order their streams started. Total is the number of
+// pods the parent currently selects, which may exceed the streamed ones.
+type Pods struct {
+	Pods  []PodLog `json:"pods"`
+	Total int      `json:"total"`
+}
+
+// PodLog is one pod's stream: State is "streaming" or "ended". Error is set
+// when the stream ended because of a failure.
+type PodLog struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
 }
 
 // End is the data of an end event: the log stream finished. Error is set when

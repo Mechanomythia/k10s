@@ -13,8 +13,10 @@ struct InspectorPane: View {
     @State private var loaded = false
 
     private var isPod: Bool { tab.activeKind?.kind == "Pod" && tab.activeKind?.group.isEmpty == true }
-    private var current: InspectorTab { (tab.inspectorTab == .logs && !isPod) ? .describe : tab.inspectorTab }
-    private var tabs: [InspectorTab] { isPod ? InspectorTab.allCases : [.describe, .yaml, .events] }
+    private var isParentLogs: Bool { !isPod && tab.activeKind?.hasPodLogs == true }
+    private var hasLogs: Bool { isPod || isParentLogs }
+    private var current: InspectorTab { (tab.inspectorTab == .logs && !hasLogs) ? .describe : tab.inspectorTab }
+    private var tabs: [InspectorTab] { hasLogs ? InspectorTab.allCases : [.describe, .yaml, .events] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -37,7 +39,8 @@ struct InspectorPane: View {
             case "d": tab.inspectorTab = .describe
             case "y": tab.inspectorTab = .yaml
             case "v": tab.inspectorTab = .events
-            case "l": if isPod { tab.inspectorTab = .logs } else { return .ignored }
+            case "l": if hasLogs { tab.inspectorTab = .logs } else { return .ignored }
+            case "t": if isParentLogs, current == .logs { tab.logsPerPod.toggle() } else { return .ignored }
             default: return .ignored
             }
             return .handled
@@ -73,7 +76,11 @@ struct InspectorPane: View {
     @ViewBuilder private func content(_ row: Row) -> some View {
         switch current {
         case .logs:
-            LogsView(row: row, tab: tab)
+            if isParentLogs, let kind = tab.activeKind {
+                ParentLogsView(row: row, kind: kind, tab: tab)
+            } else {
+                LogsView(row: row, tab: tab)
+            }
         case .events:
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

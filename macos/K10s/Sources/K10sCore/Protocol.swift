@@ -16,6 +16,7 @@ public enum Method {
     public static let objectChildren = "object.children"
     public static let podContainers = "pod.containers"
     public static let logsSubscribe = "logs.subscribe"
+    public static let logsSubscribeParent = "logs.subscribeParent"
     public static let objectDelete = "object.delete"
     public static let workloadScale = "workload.scale"
     public static let workloadRestart = "workload.restart"
@@ -31,6 +32,7 @@ public enum EventName {
     public static let contextState = "context.state"
     public static let forbidden = "forbidden"
     public static let lines = "lines"
+    public static let pods = "pods"
     public static let end = "end"
     public static let summary = "summary"
 }
@@ -352,8 +354,47 @@ public struct LogsSubscribeParams: Codable {
     }
 }
 
+/// Params of logs.subscribeParent: the logs of every pod a parent selects.
+public struct LogsSubscribeParentParams: Codable {
+    public let context: String
+    public let resource: ResourceRef
+    public var namespace: String?
+    public let name: String
+    public var previous: Bool?
+    public let tailLines: Int
+    public let follow: Bool
+    public var timestamps: Bool?
+
+    public init(context: String, resource: ResourceRef, namespace: String? = nil, name: String,
+                previous: Bool? = nil, tailLines: Int, follow: Bool, timestamps: Bool? = nil) {
+        self.context = context
+        self.resource = resource
+        self.namespace = namespace
+        self.name = name
+        self.previous = previous
+        self.tailLines = tailLines
+        self.follow = follow
+        self.timestamps = timestamps
+    }
+}
+
 public struct Lines: Codable {
+    /// The pod the lines belong to; absent for logs.subscribe.
+    public var pod: String?
     public let lines: [String]
+}
+
+/// A pod that has or had a log stream. `state` is "streaming" or "ended".
+public struct PodLog: Codable {
+    public let name: String
+    public let state: String
+    public var error: String?
+}
+
+/// Data of a `pods` event: the pods with a stream, in start order, and how many pods the parent selects now.
+public struct Pods: Codable {
+    public let pods: [PodLog]
+    public let total: Int
 }
 
 public struct End: Codable {

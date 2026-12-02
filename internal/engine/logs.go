@@ -76,23 +76,7 @@ func (d *Detail) logs(ctx context.Context, raw json.RawMessage) (func(Emit), err
 // once ctx is done.
 func (d *Detail) stream(ctx context.Context, cs kubernetes.Interface, p LogsSubscribeParams, names []string, prefix bool, emit Emit) {
 	lines := make(chan string)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var firstErr error
-	for _, name := range names {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := d.read(ctx, cs, p, name, prefix, lines); err != nil && ctx.Err() == nil {
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = err
-				}
-				mu.Unlock()
-			}
-		}()
-	}
-	go func() { wg.Wait(); close(lines) }()
+	wait := d.readAll(ctx, cs, p, names, prefix, lines)
 
 	var batch []string
 	flush := func() {
@@ -121,16 +105,41 @@ loop:
 		}
 	}
 	// Readers are stopped by ctx (their streams are closed) or have finished.
-	wg.Wait()
+	err := wait()
 	if ctx.Err() != nil {
 		return
 	}
 	flush()
 	end := End{}
-	if firstErr != nil {
-		end.Error = redact(firstErr.Error())
+	if err != nil {
+		end.Error = redact(err.Error())
 	}
 	emit(EventEnd, end)
+}
+
+// readAll runs read for every container into lines and closes lines once all
+// have stopped. The returned wait blocks until then and gives the first error
+// (errors after ctx is done are not failures).
+func (d *Detail) readAll(ctx context.Context, cs kubernetes.Interface, p LogsSubscribeParams, names []string, prefix bool, lines chan<- string) (wait func() error) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var firstErr error
+	for _, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := d.read(ctx, cs, p, name, prefix, lines); err != nil && ctx.Err() == nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(lines); close(done) }()
+	return func() error { <-done; return firstErr }
 }
 
 func (d *Detail) read(ctx context.Context, cs kubernetes.Interface, p LogsSubscribeParams, container string, prefix bool, out chan<- string) error {
