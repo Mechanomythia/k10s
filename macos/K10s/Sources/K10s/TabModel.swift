@@ -63,6 +63,8 @@ final class TabModel {
     var selectedContainer: String?
     /// Container the logs view picks when it opens; it clears this.
     var presetContainer: String?
+    /// Parent logs show one tab per pod instead of all lines together.
+    var logsPerPod = false
     /// An object.children request is in flight, or failed with this message.
     var diving = false
     var diveError: String?

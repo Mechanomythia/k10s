@@ -125,11 +125,11 @@ extension TabModel {
         if inContainers { _ = openInspector(.logs) } else if !diveIn() { _ = openInspector(.describe) }
     }
 
-    /// Opens the inspector on a view for the selected row; Logs only for pods.
+    /// Opens the inspector on a view for the selected row; Logs only for pods and kinds with pod logs.
     @discardableResult
     func openInspector(_ view: InspectorTab) -> Bool {
         guard activeSelection != nil else { return false }
-        if view == .logs, activeKind?.isPod != true { return false }
+        if view == .logs, activeKind?.isPod != true, activeKind?.hasPodLogs != true { return false }
         if view == .logs, inContainers { presetContainer = selectedContainer }
         inspectorTab = view
         inspectorOpen = true
