@@ -88,7 +88,7 @@ struct ToolbarView: View {
     }
 }
 
-/// 208 px kinds list; counts only for the selected kind.
+/// Kinds list; the shell sets its width (resizable, ADR 0010). Counts only for the selected kind.
 struct KindsSidebar: View {
     @Bindable var tab: TabModel
 
@@ -109,7 +109,7 @@ struct KindsSidebar: View {
             }
             .padding(.vertical, Hy.s3)
         }
-        .frame(width: 208)
+        .frame(maxHeight: .infinity)
         .background(Hy.skyRaised)
     }
 

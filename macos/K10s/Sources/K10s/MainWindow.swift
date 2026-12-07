@@ -103,6 +103,10 @@ struct MainWindow: View {
     @Environment(EngineClient.self) private var engine
     @Environment(\.openWindow) private var openWindow
     @State private var tab: TabModel
+    // Pane widths, app-wide and kept between launches (ADR 0010).
+    @AppStorage("pane.sidebar.width") private var sidebarWidth = Double(PaneWidths.sidebarDefault)
+    @AppStorage("pane.inspector.width") private var inspectorWidth = Double(PaneWidths.inspectorDefault)
+    @AppStorage("pane.inspector.logsWidth") private var inspectorLogsWidth = Double(PaneWidths.inspectorLogsDefault)
 
     init(scope: TabScope) {
         _tab = State(initialValue: TabModel(scope: scope))
@@ -112,22 +116,31 @@ struct MainWindow: View {
         VStack(spacing: 0) {
             ToolbarView(tab: tab)
             Neatline()
-            HStack(spacing: 0) {
-                if tab.sidebarVisible {
-                    KindsSidebar(tab: tab)
-                    Rectangle().fill(Hy.neatline).frame(width: 1)
-                }
-                if tab.showingOverview {
-                    OverviewPane(tab: tab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    LevelsView(tab: tab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                if tab.inspectorOpen && !tab.showingOverview {
-                    Rectangle().fill(Hy.neatline).frame(width: 1)
-                    InspectorPane(tab: tab)
-                        .frame(width: tab.inspectorTab == .logs ? 720 : 480)
+            GeometryReader { geo in
+                let sidebar = tab.sidebarVisible ? PaneWidths.sidebar(CGFloat(sidebarWidth)) + 1 : 0
+                let logs = tab.inspectorTab == .logs
+                let clampInspector: (CGFloat) -> CGFloat = { PaneWidths.inspector($0, window: geo.size.width, sidebar: sidebar) }
+                HStack(spacing: 0) {
+                    if tab.sidebarVisible {
+                        KindsSidebar(tab: tab)
+                            .frame(width: PaneWidths.sidebar(CGFloat(sidebarWidth)))
+                        PaneResizer(width: $sidebarWidth, grows: 1, reset: PaneWidths.sidebarDefault,
+                                    clamp: PaneWidths.sidebar)
+                    }
+                    if tab.showingOverview {
+                        OverviewPane(tab: tab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        LevelsView(tab: tab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    if tab.inspectorOpen && !tab.showingOverview {
+                        PaneResizer(width: logs ? $inspectorLogsWidth : $inspectorWidth, grows: -1,
+                                    reset: logs ? PaneWidths.inspectorLogsDefault : PaneWidths.inspectorDefault,
+                                    clamp: clampInspector)
+                        InspectorPane(tab: tab)
+                            .frame(width: clampInspector(CGFloat(logs ? inspectorLogsWidth : inspectorWidth)))
+                    }
                 }
             }
             Neatline()
