@@ -37,7 +37,11 @@ final class TabModel {
     var table: TableModel
     var selection: Row?
     var inspectorTab: InspectorTab = .describe
-    var inspectorOpen = false
+    var inspectorOpen = false {
+        didSet { if !inspectorOpen { inspectorZoomed = false } }
+    }
+    /// The inspector fills the window (ADR 0011); off again when it closes or the overview opens.
+    var inspectorZoomed = false
     /// Inspector edit mode (built by the inspector); set by Edit…/e.
     var editing = false
     /// A write waiting for its confirm sheet.
@@ -50,7 +54,9 @@ final class TabModel {
     /// Set to true to focus the filter field; the toolbar resets it.
     var focusFilter = false
     /// True: the centre shows the overview instead of the list.
-    var showingOverview: Bool
+    var showingOverview: Bool {
+        didSet { if showingOverview { inspectorZoomed = false } }
+    }
     /// Opens a native tab for a scope; set by MainWindow from the openWindow environment action.
     @ObservationIgnored var openScope: ((TabScope) -> Void)?
 

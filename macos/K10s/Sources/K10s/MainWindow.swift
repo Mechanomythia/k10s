@@ -119,27 +119,34 @@ struct MainWindow: View {
             GeometryReader { geo in
                 let sidebar = tab.sidebarVisible ? PaneWidths.sidebar(CGFloat(sidebarWidth)) + 1 : 0
                 let logs = tab.inspectorTab == .logs
+                let zoomed = tab.inspectorZoomed && tab.inspectorOpen && !tab.showingOverview
                 let clampInspector: (CGFloat) -> CGFloat = { PaneWidths.inspector($0, window: geo.size.width, sidebar: sidebar) }
                 HStack(spacing: 0) {
-                    if tab.sidebarVisible {
-                        KindsSidebar(tab: tab)
-                            .frame(width: PaneWidths.sidebar(CGFloat(sidebarWidth)))
-                        PaneResizer(width: $sidebarWidth, grows: 1, reset: PaneWidths.sidebarDefault,
-                                    clamp: PaneWidths.sidebar)
-                    }
-                    if tab.showingOverview {
-                        OverviewPane(tab: tab)
+                    if zoomed {
+                        // ADR 0011: the inspector alone fills the pane row; the drag widths stay as they were.
+                        InspectorPane(tab: tab)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        LevelsView(tab: tab)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    if tab.inspectorOpen && !tab.showingOverview {
-                        PaneResizer(width: logs ? $inspectorLogsWidth : $inspectorWidth, grows: -1,
-                                    reset: logs ? PaneWidths.inspectorLogsDefault : PaneWidths.inspectorDefault,
-                                    clamp: clampInspector)
-                        InspectorPane(tab: tab)
-                            .frame(width: clampInspector(CGFloat(logs ? inspectorLogsWidth : inspectorWidth)))
+                        if tab.sidebarVisible {
+                            KindsSidebar(tab: tab)
+                                .frame(width: PaneWidths.sidebar(CGFloat(sidebarWidth)))
+                            PaneResizer(width: $sidebarWidth, grows: 1, reset: PaneWidths.sidebarDefault,
+                                        clamp: PaneWidths.sidebar)
+                        }
+                        if tab.showingOverview {
+                            OverviewPane(tab: tab)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            LevelsView(tab: tab)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        if tab.inspectorOpen && !tab.showingOverview {
+                            PaneResizer(width: logs ? $inspectorLogsWidth : $inspectorWidth, grows: -1,
+                                        reset: logs ? PaneWidths.inspectorLogsDefault : PaneWidths.inspectorDefault,
+                                        clamp: clampInspector)
+                            InspectorPane(tab: tab)
+                                .frame(width: clampInspector(CGFloat(logs ? inspectorLogsWidth : inspectorWidth)))
+                        }
                     }
                 }
             }
@@ -188,6 +195,9 @@ struct ShellCommands: Commands {
             Button(tab?.sidebarVisible == false ? "Show Kinds" : "Hide Kinds") { tab?.sidebarVisible.toggle() }
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(tab == nil)
+            Button(tab?.inspectorZoomed == true ? "Unzoom Inspector" : "Zoom Inspector") { tab?.toggleZoom() }
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .disabled(tab?.inspectorOpen != true || tab?.showingOverview == true)
         }
         CommandGroup(after: .windowArrangement) {
             ForEach(1...9, id: \.self) { n in
