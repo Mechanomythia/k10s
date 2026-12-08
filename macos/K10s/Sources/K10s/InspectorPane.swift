@@ -1,7 +1,7 @@
 import K10sCore
 import SwiftUI
 
-/// Right slot (T5), shown when tab.inspectorOpen. The shell sets its width (480, 720 for logs); fill the height.
+/// Right slot (T5), shown when tab.inspectorOpen. The shell sets its width (resizable, ADR 0010; separate widths for logs and the rest); fill the height.
 /// Reads tab.selection and tab.inspectorTab.
 struct InspectorPane: View {
     var tab: TabModel
