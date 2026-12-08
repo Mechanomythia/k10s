@@ -4,7 +4,7 @@ import SwiftUI
 /// Following logs of the selected pod (T5).
 struct LogsView: View {
     let row: Row
-    var tab: TabModel
+    @Bindable var tab: TabModel
     @Environment(EngineClient.self) private var engine
 
     @State private var names: [String] = []
@@ -15,7 +15,7 @@ struct LogsView: View {
     @State private var previous = false
     @State private var timestamps = false
     @State private var wrap = true
-    @State private var find = ""
+    @State private var filter = LogFilter()
     @State private var lines: [LogLine] = []
     @State private var nextID = 0
     @State private var status = "Following. Last 500 lines, then new lines as they arrive."
@@ -31,10 +31,12 @@ struct LogsView: View {
         VStack(spacing: 0) {
             bar
             Neatline()
-            LogLinesView(lines: lines, wrap: wrap, follow: follow, timestamps: timestamps, find: find)
+            let visible = shown
+            LogLinesView(lines: visible, wrap: wrap, follow: follow, timestamps: timestamps, highlights: filter.query.highlights)
             Neatline()
-            footer
+            LogFooter(status: status, count: visible.count, total: lines.count, filterError: filter.error)
         }
+        .onChange(of: tab.logQuery, initial: true) { filter.update(tab.logQuery) }
         .task(id: row.uid) { await loadContainers() }
         .task(id: key) { await stream() }
         .onChange(of: tab.presetContainer) {
@@ -43,7 +45,8 @@ struct LogsView: View {
     }
 
     private var bar: some View {
-        LogBar(follow: $follow, previous: $previous, timestamps: $timestamps, wrap: $wrap, find: $find) {
+        LogBar(follow: $follow, previous: $previous, timestamps: $timestamps, wrap: $wrap,
+               filter: $tab.logQuery, invalid: filter.error != nil) {
             if names.count > 1 {
                 Picker("", selection: $container) {
                     Text("All containers").tag("")
@@ -54,7 +57,13 @@ struct LogsView: View {
         }
     }
 
-    private var footer: some View { LogFooter(status: status, count: lines.count) }
+    /// The lines the filter keeps. In all-containers mode a line's container is its "[name] " prefix.
+    private var shown: [LogLine] {
+        let all = container.isEmpty && names.count > 1
+        return filter.apply(lines, pod: { _ in row.name },
+                            container: { all ? (LogQuery.containerPrefix(of: $0.text) ?? "") : container })
+    }
+
 
     // MARK: engine
 

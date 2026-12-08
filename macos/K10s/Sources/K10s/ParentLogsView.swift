@@ -12,7 +12,7 @@ struct ParentLogsView: View {
     @State private var previous = false
     @State private var timestamps = false
     @State private var wrap = true
-    @State private var find = ""
+    @State private var filter = LogFilter()
     @State private var combined: [LogLine] = []
     @State private var perPod: [String: [LogLine]] = [:]
     @State private var pods: [PodLog] = []
@@ -30,11 +30,16 @@ struct ParentLogsView: View {
 
     /// The selected pod tab; the first pod until one is chosen.
     private var shown: PodLog? { pods.first { $0.name == selected } ?? pods.first }
-    private var visible: [LogLine] { tab.logsPerPod ? (shown.flatMap { perPod[$0.name] } ?? []) : combined }
+    private var held: [LogLine] { tab.logsPerPod ? (shown.flatMap { perPod[$0.name] } ?? []) : combined }
+    /// The lines the filter keeps; a line's container is the "[name] " prefix of a multi-container pod.
+    private var visible: [LogLine] {
+        filter.apply(held, pod: { $0.pod }, container: { LogQuery.containerPrefix(of: $0.text) ?? "" })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            LogBar(follow: $follow, previous: $previous, timestamps: $timestamps, wrap: $wrap, find: $find) {
+            LogBar(follow: $follow, previous: $previous, timestamps: $timestamps, wrap: $wrap,
+                   filter: $tab.logQuery, invalid: filter.error != nil) {
                 Picker("", selection: $tab.logsPerPod) {
                     Text("Combined").tag(false)
                     Text("Per pod").tag(true)
@@ -43,11 +48,13 @@ struct ParentLogsView: View {
             }
             Neatline()
             if tab.logsPerPod { podTabs }
-            LogLinesView(lines: visible, wrap: wrap, follow: follow, timestamps: timestamps, find: find,
-                         tagWidth: tab.logsPerPod ? 0 : tagWidth)
+            let lines = visible
+            LogLinesView(lines: lines, wrap: wrap, follow: follow, timestamps: timestamps,
+                         highlights: filter.query.highlights, tagWidth: tab.logsPerPod ? 0 : tagWidth)
             Neatline()
-            LogFooter(status: status, count: visible.count)
+            LogFooter(status: status, count: lines.count, total: held.count, filterError: filter.error)
         }
+        .onChange(of: tab.logQuery, initial: true) { filter.update(tab.logQuery) }
         .task(id: key) { await stream() }
     }
 
@@ -104,7 +111,7 @@ struct ParentLogsView: View {
                     let tag = Self.tag(pod)
                     tagWidth = max(tagWidth, tag.count)
                     for t in l.lines {
-                        let line = LogLine(id: nextID, text: t, tag: tag)
+                        let line = LogLine(id: nextID, text: t, tag: tag, pod: pod)
                         nextID += 1
                         combined.append(line)
                         perPod[pod, default: []].append(line)
