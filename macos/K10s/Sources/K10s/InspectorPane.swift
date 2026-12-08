@@ -33,7 +33,10 @@ struct InspectorPane: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress { press in
-            if press.key == .escape { tab.inspectorOpen = false; return .handled }
+            if press.key == .escape {
+                if tab.inspectorZoomed { tab.inspectorZoomed = false } else { tab.inspectorOpen = false }
+                return .handled
+            }
             guard press.modifiers.isEmpty else { return .ignored }
             switch press.characters {
             case "d": tab.inspectorTab = .describe
@@ -41,6 +44,7 @@ struct InspectorPane: View {
             case "v": tab.inspectorTab = .events
             case "l": if hasLogs { tab.inspectorTab = .logs } else { return .ignored }
             case "t": if isParentLogs, current == .logs { tab.logsPerPod.toggle() } else { return .ignored }
+            case "z": tab.toggleZoom()
             default: return .ignored
             }
             return .handled
@@ -66,6 +70,10 @@ struct InspectorPane: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
+                Button(tab.inspectorZoomed ? "Unzoom" : "Zoom") { tab.toggleZoom() }
+                    .buttonStyle(.plain)
+                    .font(Hy.ui(12.5)).foregroundStyle(Hy.dust)
+                    .help(tab.inspectorZoomed ? "Back to the list (z)" : "Fill the window (z)")
             }
             .padding(.top, Hy.s3)
             .overlay(alignment: .bottom) { Neatline() }

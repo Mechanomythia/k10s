@@ -43,6 +43,7 @@ struct WindowKeys: NSViewRepresentable {
 
         if isEscape {
             if tab.diveError != nil { tab.diveError = nil; return true }
+            if tab.inspectorZoomed { tab.inspectorZoomed = false; return true }
             if tab.inspectorOpen { tab.inspectorOpen = false; return true }
             if tab.table.healthFilter != nil { tab.table.healthFilter = nil; return true }
             if !tab.filter.isEmpty { tab.filter = ""; return true }
@@ -72,6 +73,7 @@ struct WindowKeys: NSViewRepresentable {
         case "r": return tab.request(.restart)
         case "c": tab.copyName()
         case "l": _ = tab.openInspector(.logs)
+        case "z": return tab.toggleZoom()
         default: return false
         }
         return true
@@ -123,6 +125,14 @@ extension TabModel {
     func activate() {
         if diving || showingOverview { return }
         if inContainers { _ = openInspector(.logs) } else if !diveIn() { _ = openInspector(.describe) }
+    }
+
+    /// Zooms the open inspector to fill the window, or back (ADR 0011).
+    @discardableResult
+    func toggleZoom() -> Bool {
+        guard inspectorOpen, !showingOverview else { return false }
+        inspectorZoomed.toggle()
+        return true
     }
 
     /// Opens the inspector on a view for the selected row; Logs only for pods and kinds with pod logs.
