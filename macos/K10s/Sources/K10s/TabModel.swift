@@ -65,6 +65,8 @@ final class TabModel {
     var presetContainer: String?
     /// Parent logs show one tab per pod instead of all lines together.
     var logsPerPod = false
+    /// The log filter query (ADR 0011); kept while you step through pods, not between launches.
+    var logQuery = ""
     /// An object.children request is in flight, or failed with this message.
     var diving = false
     var diveError: String?

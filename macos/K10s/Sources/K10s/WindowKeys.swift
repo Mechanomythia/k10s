@@ -31,7 +31,7 @@ struct WindowKeys: NSViewRepresentable {
         let isEscape = event.keyCode == 53
         let isReturn = event.keyCode == 36 || event.keyCode == 76
 
-        // Typing in a text field (the filter, the log find field): Esc or Return leaves the
+        // Typing in a text field (the filter, the log filter field): Esc or Return leaves the
         // field and keeps its text; every other key is the field's.
         if let editor = window.firstResponder as? NSTextView, editor.isEditable {
             guard isEscape || isReturn else { return false }

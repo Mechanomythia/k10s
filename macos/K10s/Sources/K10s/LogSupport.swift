@@ -1,26 +1,30 @@
+import K10sCore
 import SwiftUI
 
-// What LogsView and ParentLogsView share: line styling, find, the toggles bar, the line list and the footer.
+// What LogsView and ParentLogsView share: line styling, the filter, the toggles bar, the line list and the footer.
 
 struct LogLine: Identifiable {
     let id: Int
     let text: String
     /// Short pod name shown before the line in the combined view; empty otherwise.
     var tag = ""
+    /// Full pod name, for pod: in the filter; empty in a single-pod view.
+    var pod = ""
 }
 
-/// Error and warning lines coloured, timestamp dimmed, find matches highlighted.
-func styledLogLine(_ s: String, timestamps: Bool, find: String) -> AttributedString {
+/// Error and warning lines coloured, timestamp dimmed, the filter's words highlighted.
+func styledLogLine(_ s: String, timestamps: Bool, highlights: [String]) -> AttributedString {
     var a = AttributedString(s)
-    let lower = s.lowercased()
-    let color: Color = ["error", "fatal", "panic"].contains(where: { lower.contains($0) }) ? Hy.classM
-        : lower.contains("warn") ? Hy.classK : Hy.starlight
-    a.foregroundColor = color
+    switch logLevel(s) {
+    case .error: a.foregroundColor = Hy.classM
+    case .warn: a.foregroundColor = Hy.classK
+    case .info: a.foregroundColor = Hy.starlight
+    }
     if timestamps, let sp = s.firstIndex(of: " "),
        let lo = AttributedString.Index(s.startIndex, within: a), let hi = AttributedString.Index(sp, within: a) {
         a[lo..<hi].foregroundColor = Hy.faint
     }
-    if !find.isEmpty {
+    for find in highlights where !find.isEmpty {
         var from = s.startIndex
         while from < s.endIndex, let r = s.range(of: find, options: .caseInsensitive, range: from..<s.endIndex) {
             if let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) {
@@ -32,15 +36,38 @@ func styledLogLine(_ s: String, timestamps: Bool, find: String) -> AttributedStr
     return a
 }
 
-/// The toggles and the find field; `leading` holds what only one view has (container or mode picker).
+/// The filter query of a log view (ADR 0011): the last query that parsed keeps applying while the text does not.
+struct LogFilter {
+    private(set) var query = LogQuery()
+    private(set) var error: String?
+
+    mutating func update(_ text: String) {
+        do {
+            query = try LogQuery.parse(text)
+            error = nil
+        } catch {
+            self.error = (error as? LogQueryError)?.message ?? error.localizedDescription
+        }
+    }
+
+    /// The lines the query keeps; `pod` gives a line's pod, `container` its container.
+    func apply(_ lines: [LogLine], pod: (LogLine) -> String, container: (LogLine) -> String) -> [LogLine] {
+        guard !query.isEmpty else { return lines }
+        return lines.filter { query.matches(text: $0.text, pod: pod($0), container: container($0)) }
+    }
+}
+
+/// The toggles and the filter field; `leading` holds what only one view has (container or mode picker).
 struct LogBar<Leading: View>: View {
     @Binding var follow: Bool
     @Binding var previous: Bool
     @Binding var timestamps: Bool
     @Binding var wrap: Bool
-    @Binding var find: String
+    @Binding var filter: String
+    /// The filter does not parse: the field shows it.
+    var invalid = false
     @ViewBuilder var leading: Leading
-    @FocusState private var findFocused: Bool
+    @FocusState private var filterFocused: Bool
 
     var body: some View {
         HStack(spacing: Hy.s3) {
@@ -50,12 +77,13 @@ struct LogBar<Leading: View>: View {
             Toggle("Timestamps", isOn: $timestamps)
             Toggle("Wrap", isOn: $wrap)
             Spacer(minLength: 0)
-            TextField("Find", text: $find)
+            TextField("Filter, e.g. error -healthz", text: $filter)
                 .textFieldStyle(.plain).font(Hy.mono(12)).foregroundStyle(Hy.starlight)
-                .focused($findFocused)
-                .padding(.horizontal, Hy.s2).frame(width: 120, height: 24)
-                .overlay(RoundedRectangle(cornerRadius: Hy.r1).strokeBorder(Hy.neatlineStrong, lineWidth: 1))
-            Button("") { findFocused = true }.keyboardShortcut("f").opacity(0).frame(width: 0, height: 0)
+                .focused($filterFocused)
+                .padding(.horizontal, Hy.s2).frame(width: 260, height: 24)
+                .overlay(RoundedRectangle(cornerRadius: Hy.r1).strokeBorder(invalid ? Hy.classM : Hy.neatlineStrong, lineWidth: 1))
+                .help("Words, \"phrases\", /regex/, -exclude, AND, OR, NOT, ( ), pod:, container:, level:error|warn|info")
+            Button("") { filterFocused = true }.keyboardShortcut("f").opacity(0).frame(width: 0, height: 0)
         }
         .toggleStyle(.checkbox)
         .font(Hy.ui(12.5))
@@ -70,7 +98,7 @@ struct LogLinesView: View {
     let wrap: Bool
     let follow: Bool
     let timestamps: Bool
-    let find: String
+    let highlights: [String]
     /// Characters the tag is padded to; 0 shows no tag.
     var tagWidth = 0
     @State private var atBottom = true
@@ -84,7 +112,7 @@ struct LogLinesView: View {
                             if tagWidth > 0 {
                                 Text(l.tag.padding(toLength: tagWidth, withPad: " ", startingAt: 0)).foregroundStyle(Hy.faint)
                             }
-                            Text(styledLogLine(l.text, timestamps: timestamps, find: find))
+                            Text(styledLogLine(l.text, timestamps: timestamps, highlights: highlights))
                         }
                         .font(Hy.mono(12))
                         .fixedSize(horizontal: !wrap, vertical: true)
@@ -105,15 +133,30 @@ struct LogLinesView: View {
 
 struct LogFooter: View {
     let status: String
+    /// Lines shown.
     let count: Int
+    /// Lines held; more than `count` while a filter hides some.
+    var total: Int? = nil
+    /// Why the filter does not parse.
+    var filterError: String? = nil
 
     var body: some View {
         HStack(spacing: Hy.s2) {
-            if status.hasPrefix("Following") { StarGlyph(state: .building, size: 9) }
-            Text(status).font(Hy.mono(11.5)).foregroundStyle(Hy.faint).lineLimit(1)
+            if let filterError {
+                Text(filterError).font(Hy.mono(11.5)).foregroundStyle(Hy.classM).lineLimit(1)
+            } else {
+                if status.hasPrefix("Following") { StarGlyph(state: .building, size: 9) }
+                Text(status).font(Hy.mono(11.5)).foregroundStyle(Hy.faint).lineLimit(1)
+            }
             Spacer()
-            Text("\(count) lines").font(Hy.mono(11.5)).foregroundStyle(Hy.faint)
+            Text(countText).font(Hy.mono(11.5)).foregroundStyle(Hy.faint)
         }
         .padding(.horizontal, Hy.s3).padding(.vertical, Hy.s2)
+    }
+
+    private var countText: String {
+        let n = count.formatted()
+        guard let total, total != count else { return "\(n) lines" }
+        return "\(n) of \(total.formatted()) lines"
     }
 }
