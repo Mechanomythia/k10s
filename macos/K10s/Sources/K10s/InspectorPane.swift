@@ -1,3 +1,4 @@
+import AppKit
 import K10sCore
 import SwiftUI
 
@@ -33,6 +34,9 @@ struct InspectorPane: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress { press in
+            // The log filter and the YAML editor sit inside this view: while you type there, every
+            // key is the field's (WindowKeys handles Esc and Return to leave it).
+            if WindowKeys.isEditingText(in: NSApp.keyWindow) { return .ignored }
             if press.key == .escape {
                 if tab.inspectorZoomed { tab.inspectorZoomed = false } else { tab.inspectorOpen = false }
                 return .handled

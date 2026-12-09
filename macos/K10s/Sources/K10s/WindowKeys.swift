@@ -18,6 +18,12 @@ struct WindowKeys: NSViewRepresentable {
         view.tab = tab
     }
 
+    /// True while you type in a text field (a filter, the log filter, the YAML editor): its keys are its own.
+    @MainActor
+    static func isEditingText(in window: NSWindow?) -> Bool {
+        (window?.firstResponder as? NSTextView)?.isEditable == true
+    }
+
     /// Returns true when the key was handled (the event is then swallowed, so no beep).
     @MainActor
     static func handle(_ event: NSEvent, in window: NSWindow, tab: TabModel) -> Bool {
@@ -33,7 +39,7 @@ struct WindowKeys: NSViewRepresentable {
 
         // Typing in a text field (the filter, the log filter field): Esc or Return leaves the
         // field and keeps its text; every other key is the field's.
-        if let editor = window.firstResponder as? NSTextView, editor.isEditable {
+        if isEditingText(in: window) {
             guard isEscape || isReturn else { return false }
             window.makeFirstResponder(nil)
             return true
